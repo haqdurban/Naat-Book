@@ -1228,8 +1228,9 @@
       const p = document.createElement('p');
       p.textContent = t;
       naatBodyEl.appendChild(p);
-      if(j < displayLines.length - 1){
-        const li = j + offset;               // gap after verse number li of naat.lines
+      const li = j + offset;                 // position of this misra in naat.lines
+      // a dividing line can only go after a full sher (every 2 misras), never mid-sher
+      if(j < displayLines.length - 1 && li % 2 === 1){
         const g = document.createElement('div');
         g.className = 'gap';
         const b = document.createElement('button');
