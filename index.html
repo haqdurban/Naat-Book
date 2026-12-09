@@ -582,30 +582,71 @@
     opacity:0.9;
   }
   .naat-card-text{
-    background:#fff;
-    border:1px solid var(--ivory-deep);
-    border-radius:20px;
-    padding:26px 20px;
-    box-shadow:var(--card-shadow);
     position:relative;
-  }
-  .naat-card-text .corner{
-    position:absolute;
-    width:20px;height:20px;
+    background:var(--ivory);
     border:1.5px solid var(--gold);
-    opacity:0.7;
+    border-radius:24px;
+    padding:6px;
+    box-shadow:inset 0 0 0 4px var(--ivory), inset 0 0 0 5.5px var(--gold-bright);
   }
-  .naat-card-text .c-tl{top:8px; inset-inline-start:8px; border-inline-end:none; border-bottom:none;}
-  .naat-card-text .c-tr{top:8px; inset-inline-end:8px; border-inline-start:none; border-bottom:none;}
-  .naat-card-text .c-bl{bottom:8px; inset-inline-start:8px; border-inline-end:none; border-top:none;}
-  .naat-card-text .c-br{bottom:8px; inset-inline-end:8px; border-inline-start:none; border-top:none;}
+  .naat-card-text .top{
+    position:absolute;
+    top:-15px; left:50%;
+    transform:translateX(-50%);
+    background:var(--ivory);
+    color:var(--gold);
+    padding:0 10px;
+    font-size:20px;
+    line-height:1.3;
+    z-index:1;
+  }
+  .naat-frame-inner{
+    background:#fff;
+    border-radius:18px;
+    padding:22px 14px 18px;
+  }
+  .naat-orn{
+    text-align:center;
+    color:var(--gold);
+    letter-spacing:6px;
+    font-size:14px;
+  }
   .naat-body p{
     font-size:23px;
     line-height:2.5;
     text-align:center;
     color:var(--ink);
-    margin:0 0 14px;
+    margin:0;
   }
+  /* dividing lines (hashiya) between verses */
+  .gap{
+    position:relative;
+    min-height:24px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+  }
+  .gap .add{
+    display:none;
+    position:absolute;
+    inset-inline-start:-2px; top:50%;
+    transform:translateY(-50%);
+    width:30px; height:30px;
+    border-radius:50%;
+    border:1px solid var(--gold);
+    background:var(--ivory-deep);
+    color:var(--green-deep);
+    font:700 17px/1 sans-serif;
+    align-items:center; justify-content:center;
+    padding:0; cursor:pointer;
+  }
+  .naat-body.liner .gap .add{display:flex;}
+  .dv{width:78%; color:var(--gold);}
+  .dv.s1{height:2px; background:linear-gradient(90deg,transparent,var(--gold),transparent);}
+  .dv.s2{display:flex; align-items:center; gap:8px; text-align:center; font-size:17px; line-height:1;}
+  .dv.s2::before,.dv.s2::after{content:""; flex:1; height:2px; background:linear-gradient(90deg,transparent,var(--gold));}
+  .dv.s2::after{background:linear-gradient(270deg,transparent,var(--gold));}
+  .dv.s3{text-align:center; letter-spacing:8px; font-size:12px; line-height:1;}
   .naat-note{
     margin-top:18px;
     text-align:center;
@@ -697,14 +738,13 @@
 
   <!-- Screen 4: Full naat -->
   <section class="screen" id="screen-naat">
-    <div class="naat-header">
-      <div class="ornament">۞ ۞ ۞</div>
-    </div>
-
     <div class="naat-card-text">
-      <span class="corner c-tl"></span><span class="corner c-tr"></span>
-      <span class="corner c-bl"></span><span class="corner c-br"></span>
-      <div class="naat-body" id="naatBody"></div>
+      <span class="top">۞</span>
+      <div class="naat-frame-inner">
+        <div class="naat-orn">۞ ۞ ۞</div>
+        <div class="naat-body" id="naatBody"></div>
+        <div class="naat-orn">۞ ۞ ۞</div>
+      </div>
     </div>
 
     <p class="naat-note" id="naatNote"></p>
@@ -713,6 +753,8 @@
       <button id="audioBtn" aria-label="نعت سنیں">▶</button>
       <div class="audio-label">اس نعت کو سننے کے لیے آڈیو یہاں شامل کی جا سکتی ہے<br>(صرف اجازت یافتہ ریکارڈنگ کے ساتھ)</div>
     </div>
+
+    <button class="bottom-nav-btn" id="dividerModeBtn" style="margin-top:18px;">〰 تقسیمی لکیریں لگائیں</button>
 
     <div class="detail-actions">
       <button class="bottom-nav-btn" id="editNaatBtn" style="border-color:var(--gold);">✎ ترمیم کریں</button>
@@ -859,6 +901,23 @@
       }
     ]
   };
+
+  // ---------------- Saving: keep added/edited/deleted naats on this phone ----------------
+  const STORAGE_KEY = 'naatBook.data.v1';
+  function saveNaats(){
+    try{ localStorage.setItem(STORAGE_KEY, JSON.stringify(naats)); }catch(e){ /* storage unavailable */ }
+  }
+  (function loadSavedNaats(){
+    try{
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if(!raw) return;
+      const saved = JSON.parse(raw);
+      if(saved && typeof saved === 'object'){
+        Object.keys(naats).forEach(k=> delete naats[k]);
+        Object.assign(naats, saved);
+      }
+    }catch(e){ /* ignore corrupt or missing data */ }
+  })();
 
   // ---------------- Elements ----------------
   const screens = {
@@ -1097,10 +1156,12 @@
       naats[currentLetter][currentNaatIndex] = {
         title, lines,
         category: existing.category,
-        note: existing.note
+        note: existing.note,
+        dividers: existing.dividers
       };
     }
     closeModal();
+    saveNaats();
     updateCategoryCounts();
     renderLetterPanel(currentLetter);
     history = ['title','category','alphabet'];
@@ -1112,6 +1173,7 @@
     if(!ok) return;
     naats[letter].splice(index, 1);
     renderAlphaGrid();
+    saveNaats();
     updateCategoryCounts();
     openLetter(letter);
   }
@@ -1127,7 +1189,7 @@
       const displayLines = (naat.lines[0] && naat.lines[0].trim() === naat.title.trim())
         ? naat.lines.slice(1)
         : naat.lines;
-      naatBodyEl.innerHTML = displayLines.map(l=>'<p>' + l + '</p>').join('');
+      renderNaatBody(naat, displayLines, naat.lines.length - displayLines.length);
       naatNoteEl.textContent = naat.note ? naat.note : 'یہ ایک نمونہ کلام ہے۔ براہِ مہربانی اپنی پسندیدہ اور اجازت یافتہ نعتیں شامل کریں۔';
     } else {
       naatBodyEl.innerHTML = '<p style="color:var(--ink-soft); font-size:17px;">ابھی اس نعت کا متن شامل نہیں کیا گیا۔ نیچے "ترمیم کریں" سے اپنی اجازت یافتہ نعت کا متن شامل کریں۔</p>';
@@ -1136,8 +1198,57 @@
 
     isPlaying = false;
     audioBtn.textContent = '▶';
+    naatBodyEl.classList.remove('liner');
+    dividerModeBtn.textContent = '〰 تقسیمی لکیریں لگائیں';
 
     goTo('naat', {title: naat.title});
+  }
+
+  // ---------------- Dividing lines (hashiya) between verses ----------------
+  const dividerModeBtn = document.getElementById('dividerModeBtn');
+  dividerModeBtn.addEventListener('click', ()=>{
+    const on = naatBodyEl.classList.toggle('liner');
+    dividerModeBtn.textContent = on ? '✔ لکیریں لگانا مکمل' : '〰 تقسیمی لکیریں لگائیں';
+  });
+
+  function drawGap(g, naat, li){
+    const old = g.querySelector('.dv'); if(old) old.remove();
+    const st = (naat.dividers && naat.dividers[li]) || 0;
+    if(!st) return;
+    const d = document.createElement('div');
+    d.className = 'dv s' + st;
+    if(st === 2) d.textContent = '۞';
+    if(st === 3) d.textContent = '◆ ◆ ◆';
+    g.appendChild(d);
+  }
+
+  function renderNaatBody(naat, displayLines, offset){
+    naatBodyEl.innerHTML = '';
+    displayLines.forEach((t, j)=>{
+      const p = document.createElement('p');
+      p.textContent = t;
+      naatBodyEl.appendChild(p);
+      if(j < displayLines.length - 1){
+        const li = j + offset;               // gap after verse number li of naat.lines
+        const g = document.createElement('div');
+        g.className = 'gap';
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'add';
+        b.textContent = '+';
+        b.setAttribute('aria-label', 'تقسیمی لکیر');
+        b.addEventListener('click', ()=>{
+          naat.dividers = naat.dividers || {};
+          const next = ((naat.dividers[li] || 0) + 1) % 4;
+          if(next === 0) delete naat.dividers[li]; else naat.dividers[li] = next;
+          saveNaats();
+          drawGap(g, naat, li);
+        });
+        g.appendChild(b);
+        naatBodyEl.appendChild(g);
+        drawGap(g, naat, li);
+      }
+    });
   }
 
   audioBtn.addEventListener('click', ()=>{
@@ -1157,6 +1268,7 @@
       const ok = confirm('کیا آپ واقعی یہ نعت حذف کرنا چاہتے ہیں؟');
       if(!ok) return;
       naats[letter].splice(index, 1);
+      saveNaats();
       updateCategoryCounts();
       renderLetterPanel(letter);
       history = ['title','category','alphabet'];
