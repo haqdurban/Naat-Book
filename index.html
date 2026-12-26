@@ -467,6 +467,23 @@
   }
   .modal-save{background:var(--green-deep); color:var(--ivory);}
   .modal-cancel{background:var(--green-soft); color:var(--green-deep);}
+  .link-btn{
+    display:block;
+    margin:16px auto 0;
+    background:none; border:none;
+    color:var(--green);
+    font:14px 'Noto Naskh Arabic',serif;
+    text-decoration:underline;
+    cursor:pointer;
+    padding:6px 10px;
+  }
+  .backup-msg{
+    min-height:22px;
+    margin:6px 0 12px;
+    text-align:center;
+    font:13px/1.9 'Noto Naskh Arabic',serif;
+    color:var(--green-deep);
+  }
   /* ---------- On-screen Urdu keyboard ---------- */
   .kb-toggle-btn{
     width:100%;
@@ -696,6 +713,7 @@
       <p class="book-sub">عشقِ رسول ﷺ کا خوبصورت نذرانہ</p>
       <div class="divider"><span class="line"></span>❖<span class="line"></span></div>
       <button class="enter-btn" id="enterBtn">کتاب کھولیں</button>
+      <button class="link-btn" id="backupOpenBtn" type="button">💾 نعتوں کا بیک اپ</button>
     </div>
   </section>
 
@@ -720,7 +738,7 @@
       </div>
       <div class="category-box" data-cat="sufi">
         <span class="cat-icon">۩</span>
-        <span class="cat-name">صوفی کلام</span>
+        <span class="cat-name">حمد</span>
         <span class="cat-count" id="countSufi"></span>
       </div>
     </div>
@@ -767,6 +785,21 @@
 </div>
 
 <!-- Add / edit naat modal -->
+<!-- Backup / restore panel -->
+<div class="modal-overlay" id="backupOverlay">
+  <div class="modal-sheet">
+    <h3>نعتوں کا بیک اپ</h3>
+    <p class="modal-hint" style="margin:0 0 14px; text-align:center;">آپ کی لکھی ہوئی نعتیں اور تقسیمی لکیریں ایک فائل میں محفوظ ہو جاتی ہیں۔ فون بدلنے یا براؤزر کا ڈیٹا صاف کرنے سے پہلے یہ فائل محفوظ کر لیں۔</p>
+    <button class="bottom-nav-btn" id="exportBtn" type="button" style="margin:0 0 10px;">⬇ بیک اپ فائل محفوظ کریں</button>
+    <button class="bottom-nav-btn" id="importBtn" type="button" style="margin:0;">⬆ بیک اپ فائل سے نعتیں واپس لائیں</button>
+    <input type="file" id="importFile" accept=".json,application/json" hidden>
+    <p class="backup-msg" id="backupMsg"></p>
+    <div class="modal-actions">
+      <button class="modal-cancel" id="backupCloseBtn" type="button">بند کریں</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-overlay" id="modalOverlay">
   <div class="modal-sheet">
     <h3 id="modalHeading">نئی نعت شامل کریں</h3>
@@ -859,13 +892,13 @@
       { title: "دیارِ حبیب خدا جانے والے", category: "urdu", lines: [] }
     ],
     "ف": [
-      { title: "فجاء محمد سراجا منیرا", category: "sufi", lines: [] }
+      { title: "فجاء محمد سراجا منیرا", category: "urdu", lines: [] }
     ],
     "ب": [
       { title: "بیڑے تر جاندے جدوں نظر کرم ہووے", category: "punjabi", lines: [] },
       {
         title: "بوئے گل مصطفیٰ",
-        category: "sufi",
+        category: "urdu",
         lines: [
           "بوئے گل مصطفیٰ در دل نشیند",
           "نور او بر جان ما بارد و بخشد",
@@ -918,6 +951,20 @@
       }
     }catch(e){ /* ignore corrupt or missing data */ }
   })();
+  // Ask the browser not to clear our saved naats when it is short of space.
+  try{ if(navigator.storage && navigator.storage.persist){ navigator.storage.persist().catch(()=>{}); } }catch(e){}
+
+  // Two built-in naats used to sit under the old "Sufi kalam" box; they are naats, not hamd.
+  (function moveOldSufiSamples(){
+    const movedTitles = ['فجاء محمد سراجا منیرا', 'بوئے گل مصطفیٰ'];
+    let changed = false;
+    Object.keys(naats).forEach(l=>{
+      naats[l].forEach(n=>{
+        if(n.category === 'sufi' && movedTitles.indexOf(n.title) !== -1){ n.category = 'urdu'; changed = true; }
+      });
+    });
+    if(changed) saveNaats();
+  })();
 
   // ---------------- Elements ----------------
   const screens = {
@@ -946,7 +993,7 @@
     urdu: 'اردو نعتیں',
     punjabi: 'پنجابی نعتیں',
     manqabat: 'منقبتیں',
-    sufi: 'صوفی کلام'
+    sufi: 'حمد'
   };
 
   let currentCategory = null;
@@ -967,7 +1014,7 @@
     document.getElementById('countUrdu').textContent = countByCategory('urdu') + ' نعتیں';
     document.getElementById('countPunjabi').textContent = countByCategory('punjabi') + ' نعتیں';
     document.getElementById('countManqabat').textContent = countByCategory('manqabat') + ' منقبتیں';
-    document.getElementById('countSufi').textContent = countByCategory('sufi') + ' کلام';
+    document.getElementById('countSufi').textContent = countByCategory('sufi') + ' حمدیں';
   }
   updateCategoryCounts();
 
@@ -1277,6 +1324,84 @@
     }
   });
 
+
+  // ---------------- Backup / restore of the written naats ----------------
+  const backupOverlay = document.getElementById('backupOverlay');
+  const backupMsg = document.getElementById('backupMsg');
+  const importFile = document.getElementById('importFile');
+  const VALID_CATS = ['urdu','punjabi','manqabat','sufi'];
+
+  document.getElementById('backupOpenBtn').addEventListener('click', ()=>{
+    backupMsg.textContent = '';
+    backupOverlay.classList.add('active');
+  });
+  document.getElementById('backupCloseBtn').addEventListener('click', ()=> backupOverlay.classList.remove('active'));
+  backupOverlay.addEventListener('click', (e)=>{ if(e.target === backupOverlay) backupOverlay.classList.remove('active'); });
+
+  document.getElementById('exportBtn').addEventListener('click', async ()=>{
+    const d = new Date();
+    const stamp = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+    const fileName = 'naat-book-backup-' + stamp + '.json';
+    const text = JSON.stringify({app:'naat-book', version:1, exportedAt:d.toISOString(), naats:naats}, null, 2);
+    try{
+      const file = new File([text], fileName, {type:'application/json'});
+      if(navigator.canShare && navigator.canShare({files:[file]})){
+        await navigator.share({files:[file], title:'نعتوں کا بیک اپ'});
+        backupMsg.textContent = 'بیک اپ فائل تیار ہے۔ اسے کسی محفوظ جگہ (Files، ای میل، واٹس ایپ) میں رکھ لیں۔';
+        return;
+      }
+    }catch(err){
+      if(err && err.name === 'AbortError') return;   // user closed the share sheet
+    }
+    const url = URL.createObjectURL(new Blob([text], {type:'application/json'}));
+    const a = document.createElement('a');
+    a.href = url; a.download = fileName;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=> URL.revokeObjectURL(url), 2000);
+    backupMsg.textContent = 'بیک اپ فائل ڈاؤن لوڈ ہو گئی ہے: ' + fileName;
+  });
+
+  document.getElementById('importBtn').addEventListener('click', ()=>{ importFile.value = ''; importFile.click(); });
+  importFile.addEventListener('change', ()=>{
+    const f = importFile.files && importFile.files[0];
+    if(!f) return;
+    const reader = new FileReader();
+    reader.onload = ()=>{
+      let data;
+      try{
+        const parsed = JSON.parse(reader.result);
+        data = (parsed && parsed.naats) ? parsed.naats : parsed;
+        if(!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('bad');
+      }catch(e){
+        backupMsg.textContent = 'یہ فائل درست بیک اپ فائل نہیں لگتی۔ آپ کی موجودہ نعتیں جوں کی توں ہیں۔';
+        return;
+      }
+      // Merge only: never delete or overwrite what is already in the app.
+      let added = 0, skipped = 0;
+      Object.keys(data).forEach(letter=>{
+        if(!Array.isArray(data[letter])) return;
+        data[letter].forEach(n=>{
+          if(!n || typeof n.title !== 'string' || !Array.isArray(n.lines)) return;
+          if(!naats[letter]) naats[letter] = [];
+          if(naats[letter].some(x=> x.title === n.title)){ skipped++; return; }
+          const item = {
+            title: n.title,
+            category: VALID_CATS.indexOf(n.category) !== -1 ? n.category : 'urdu',
+            lines: n.lines.filter(l=> typeof l === 'string')
+          };
+          if(typeof n.note === 'string') item.note = n.note;
+          if(n.dividers && typeof n.dividers === 'object') item.dividers = n.dividers;
+          naats[letter].push(item);
+          added++;
+        });
+      });
+      if(added){ saveNaats(); updateCategoryCounts(); renderAlphaGrid(); }
+      backupMsg.textContent = added + ' نعتیں واپس آ گئیں' + (skipped ? ('، ' + skipped + ' پہلے سے موجود تھیں (ان میں تبدیلی نہیں کی گئی)') : '') + '۔';
+    };
+    reader.onerror = ()=>{ backupMsg.textContent = 'فائل پڑھی نہیں جا سکی۔'; };
+    reader.readAsText(f);
+  });
+
   // ---------------- On-screen Urdu keyboard ----------------
   const kbToggleBtn = document.getElementById('kbToggleBtn');
   const urduKeyboard = document.getElementById('urduKeyboard');
@@ -1414,11 +1539,33 @@
   }
   buildKeyboard();
 
+  // Use the app's own Urdu keyboard instead of the phone's keyboard.
+  // While it is on, the fields get inputmode="none" so iPhone/Android do not pop up their keyboard.
+  // Default: ON for iPhone/iPad, OFF elsewhere; the choice is remembered.
+  const KB_PREF_KEY = 'naatBook.inAppKeyboard';
+  function isAppleTouch(){
+    return /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+           (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  }
+  function setInAppKeyboard(on, remember){
+    urduKeyboard.classList.toggle('active', on);
+    kbToggleBtn.textContent = on
+      ? '⌨ ایپ کا کی بورڈ چل رہا ہے (موبائل کا کی بورڈ بند) — بدلنے کے لیے دبائیں'
+      : '⌨ ایپ کا اردو کی بورڈ استعمال کریں';
+    [modalTitleInput, modalBodyInput].forEach(el=> el.setAttribute('inputmode', on ? 'none' : 'text'));
+    if(remember){ try{ localStorage.setItem(KB_PREF_KEY, on ? '1' : '0'); }catch(e){} }
+  }
+  let kbPref = null;
+  try{ kbPref = localStorage.getItem(KB_PREF_KEY); }catch(e){}
+  setInAppKeyboard(kbPref === null ? isAppleTouch() : kbPref === '1', false);
+
   kbToggleBtn.addEventListener('click', ()=>{
-    const isActive = urduKeyboard.classList.toggle('active');
-    kbToggleBtn.textContent = isActive ? '⌨ کی بورڈ چھپائیں' : '⌨ اردو کی بورڈ دکھائیں';
-    if(isActive) activeField.focus();
+    setInAppKeyboard(!urduKeyboard.classList.contains('active'), true);
+    activeField.blur();
+    setTimeout(()=> activeField.focus(), 30);
   });
+  // tapping our keys must not take the cursor out of the text field
+  urduKeyboard.addEventListener('mousedown', e=> e.preventDefault());
 
   // ---------------- Voice-to-text (بول کر لکھیں) ----------------
   const micBtn = document.getElementById('micBtn');
